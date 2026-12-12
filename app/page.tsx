@@ -302,5 +302,5 @@ interface Product {
         <MessageCircle className="w-6 h-6" />
       </a>
     </div>
-  );
+  ;
 }
