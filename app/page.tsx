@@ -15,10 +15,6 @@ export default function KingCosmeticsStore() {
   const [faqOpen, setFaqOpen] = useState<number | null>(null);
 
   const products = [
-    { id: 1, name: 'كريم الترطيب الملكي', category: 'عناية بالبشرة', price: 150, image: 'https://images.unsplash.com/photo-1620916566398-39f1143ab7be?auto=format&fit=crop&w=500&q=80' },
-    { id: 2, name: 'سيروم فيتامين سي', category: 'عناية بالبشرة', price: 200, image: 'https://images.unsplash.com/photo-1620916566398-39f1143ab7be?auto=format&fit=crop&w=500&q=80' },
-    { id: 3, name: 'أحمر شفاه مخملي', category: 'مكياج', price: 90, image: 'https://images.unsplash.com/photo-1586495777744-4413f21062fa?auto=format&fit=crop&w=500&q=80' },
-    { id: 4, name: 'عطر العود الفاخر', category: 'عطور', price: 350, image: 'https://images.unsplash.com/photo-1547887537-6158d64c35b3?auto=format&fit=crop&w=500&q=80' }
   ];
 
   const addToCart = (product: { id: number; name: string; price: number }) => {
@@ -30,6 +26,7 @@ export default function KingCosmeticsStore() {
       return [...prevCart, { ...product, quantity: 1 }];
     });
   };
+
 
   const removeFromCart = (id: number) => {
     setCart(prevCart => prevCart.filter(item => item.id !== id));
