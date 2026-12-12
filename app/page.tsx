@@ -1,5 +1,5 @@
 "use client";
-export const revalidate = 0;
+
 import React, { useState } from 'react';
 import { Search, ShoppingBag, Heart, MessageCircle, Star, Camera, ChevronDown } from 'lucide-react';
 
@@ -13,8 +13,6 @@ export default function KingCosmeticsStore() {
   const [newReview, setNewReview] = useState({ name: '', rating: 5, text: '', photo: null as string | null });
   const [activeSection, setActiveSection] = useState('products');
   const [faqOpen, setFaqOpen] = useState<number | null>(null);
-  
-const products: Product[] = [];
   const addToCart = (product: { id: number; name: string; price: number }) => {
 interface Product {
   id: number;
@@ -203,7 +201,7 @@ interface Product {
                     </div>
                     <button onClick={() => removeFromCart(item.id)} className="text-rose-600 hover:text-rose-900 font-medium">إزالة</button>
                   </div>
-                ))}
+                )}
                 <div className="mt-6 flex justify-between items-center text-xl font-bold text-rose-950 pt-4 border-t border-rose-100">
                   <span>الإجمالي:</span>
                   <span>{cart.reduce((sum, item) => sum + item.price * item.quantity, 0)} ر.س</span>
