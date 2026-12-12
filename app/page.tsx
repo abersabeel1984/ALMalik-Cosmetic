@@ -1,5 +1,5 @@
 "use client";
-
+export const revalidate = 0;
 import React, { useState } from 'react';
 import { Search, ShoppingBag, Heart, MessageCircle, Star, Camera, ChevronDown } from 'lucide-react';
 
@@ -13,13 +13,15 @@ export default function KingCosmeticsStore() {
   const [newReview, setNewReview] = useState({ name: '', rating: 5, text: '', photo: null as string | null });
   const [activeSection, setActiveSection] = useState('products');
   const [faqOpen, setFaqOpen] = useState<number | null>(null);
-
-  const products = [
-  ];
-
+  
+const products: Product[] = [];
   const addToCart = (product: { id: number; name: string; price: number }) => {
-    setCart((prevCart) => {
-      const existing = prevCart.find(item => item.id === product.id);
+interface Product {
+  id: number;
+  name: string;
+  price: number;
+}
+    const existing = prevCart.find(item => item.id === product.id);
       if (existing) {
         return prevCart.map(item => item.id === product.id ? { ...item, quantity: item.quantity + 1 } : item);
       }
