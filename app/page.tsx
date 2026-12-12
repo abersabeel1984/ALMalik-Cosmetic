@@ -1,305 +1,712 @@
-"use client";
+'use client';
 
-import React, { useState } from 'react';
-import { Search, ShoppingBag, Heart, MessageCircle, Star, Camera, ChevronDown } from 'lucide-react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { 
+  ShoppingBag, 
+  Search, 
+  Heart, 
+  X, 
+  Plus, 
+  Minus, 
+  Trash2, 
+  Check, 
+  ArrowRight,
+  Filter,
+  Sparkles,
+  Star
+} from 'lucide-react';
+
+export const dynamic = 'force-dynamic';
+
+// --- TypeScript Interfaces ---
+export interface Product {
+  id: string;
+  name: string;
+  category: 'skincare' | 'makeup' | 'fragrance';
+  price: number;
+  image: string;
+  description: string;
+  rating: number;
+  featured?: boolean;
+}
+
+export interface CartItem extends Product {
+  quantity: number;
+}
+
+// --- Mock Data ---
+const PRODUCTS: Product[] = [
+  {
+    id: '1',
+    name: 'سيروم الذهب والنضارة',
+    category: 'skincare',
+    price: 350,
+    image: 'https://images.unsplash.com/photo-1620916566398-39f1143ab7be?auto=format&fit=crop&w=600&q=80',
+    description: 'سيروم فائق التركيز بخلاصة الذهب عيار 24 لترطيب وتفتيح البشرة بعمق.',
+    rating: 4.8,
+    featured: true,
+  },
+  {
+    id: '2',
+    name: 'عطر ليالي الشرق',
+    category: 'fragrance',
+    price: 550,
+    image: 'https://images.unsplash.com/photo-1547887537-6158d64c35b3?auto=format&fit=crop&w=600&q=80',
+    description: 'مزيج فاخر من العود والعنبر والمسك يدوم طويلاً.',
+    rating: 4.9,
+    featured: true,
+  },
+  {
+    id: '3',
+    name: 'أحمر شفاه مخملي - ملكي',
+    category: 'makeup',
+    price: 180,
+    image: 'https://images.unsplash.com/photo-1586495777744-4413f21062fa?auto=format&fit=crop&w=600&q=80',
+    description: 'تركيبة غنية غير جافة تضمن تغطية كاملة وثباتاً يدوم لساعات.',
+    rating: 4.7,
+  },
+  {
+    id: '4',
+    name: 'كريم العين الليلي',
+    category: 'skincare',
+    price: 290,
+    image: 'https://images.unsplash.com/photo-1540555700478-4be289fbecef?auto=format&fit=crop&w=600&q=80',
+    description: 'يعالج الهالات السوداء والانتفاخات ويعيد الحيوية لمنطقة العين.',
+    rating: 4.6,
+  },
+  {
+    id: '5',
+    name: 'مجموعة التوهج الملكي',
+    category: 'makeup',
+    price: 720,
+    image: 'https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?auto=format&fit=crop&w=600&q=80',
+    description: 'مجموعة متكاملة للمكياج اليومي والمناسبات مع حقيبة فاخرة.',
+    rating: 5.0,
+    featured: true,
+  },
+];
+
+const CATEGORIES = [
+  { id: 'all', label: 'الكل' },
+  { id: 'skincare', label: 'العناية بالبشرة' },
+  { id: 'makeup', label: 'المكياج' },
+  { id: 'fragrance', label: 'العطور' },
+];
 
 export default function KingCosmeticsStore() {
-  const [cart, setCart] = useState<{ id: number; name: string; price: number; quantity: number }[]>([]);
-  const [wishlist, setWishlist] = useState<{ id: number; name: string; price: number; image: string; category: string }[]>([]);
+  const [isMounted, setIsMounted] = useState(false);
+  const [cart, setCart] = useState<CartItem[]>([]);
+  const [wishlist, setWishlist] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
-  const [reviews, setReviews] = useState<{ id: number; name: string; rating: number; text: string; photo: string | null; date: string }[]>([
-    { id: 1, name: 'سارة', rating: 5, text: 'منتجات رائعة جداً والتوصيل سريع!', photo: null, date: '2026-03-01' }
-  ]);
-  const [newReview, setNewReview] = useState({ name: '', rating: 5, text: '', photo: null as string | null });
-  const [activeSection, setActiveSection] = useState('products');
-  const [faqOpen, setFaqOpen] = useState<number | null>(null);
-  const addToCart = (product: { id: number; name: string; price: number }) => {
-interface Product {
-  id: number;
-  name: string;
-  price: number;
-}
-    const existing = prevCart.find(item => item.id === product.id);
+  const [selectedCategory, setSelectedCategory] = useState('all');
+  const [isCartOpen, setIsCartOpen] = useState(false);
+  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const [notification, setNotification] = useState<string | null>(null);
+  const [step, setStep] = useState<'cart' | 'shipping' | 'payment'>('cart');
+  
+  // Checkout Form State
+  const [formData, setFormData] = useState({
+    name: '',
+    phone: '',
+    address: '',
+    city: '',
+  });
+
+  // Ensure client-side mounting
+  useEffect(() => {
+    setIsMounted(true);
+    // Load persisted data safely
+    try {
+      const savedCart = localStorage.getItem('king_cart');
+      if (savedCart) setCart(JSON.parse(savedCart));
+      
+      const savedWishlist = localStorage.getItem('king_wishlist');
+      if (savedWishlist) setWishlist(JSON.parse(savedWishlist));
+    } catch (e) {
+      console.error('Failed to load storage', e);
+    }
+  }, []);
+
+  // Save changes
+  useEffect(() => {
+    if (!isMounted) return;
+    try {
+      localStorage.setItem('king_cart', JSON.stringify(cart));
+    } catch (e) {
+      console.error('Failed to save cart', e);
+    }
+  }, [cart, isMounted]);
+
+  useEffect(() => {
+    if (!isMounted) return;
+    try {
+      localStorage.setItem('king_wishlist', JSON.stringify(wishlist));
+    } catch (e) {
+      console.error('Failed to save wishlist', e);
+    }
+  }, [wishlist, isMounted]);
+
+  const showToast = (message: string) => {
+    setNotification(message);
+    setTimeout(() => setNotification(null), 3000);
+  };
+
+  const addToCart = (product: Product, quantity = 1) => {
+    setCart((prev) => {
+      const existing = prev.find((item) => item.id === product.id);
       if (existing) {
-        return prevCart.map(item => item.id === product.id ? { ...item, quantity: item.quantity + 1 } : item);
+        return prev.map((item) =>
+          item.id === product.id
+            ? { ...item, quantity: item.quantity + quantity }
+            : item
+        );
       }
-      return [...prevCart, { ...product, quantity: 1 }];
+      return [...prev, { ...product, quantity }];
     });
+    showToast(`تمت إضافة ${product.name} إلى السلة`);
+    setIsCartOpen(true);
+    setStep('cart');
   };
 
-
-  const removeFromCart = (id: number) => {
-    setCart(prevCart => prevCart.filter(item => item.id !== id));
+  const removeFromCart = (id: string) => {
+    setCart((prev) => prev.filter((item) => item.id !== id));
   };
 
-  const toggleWishlist = (product: { id: number; name: string; price: number; image: string; category: string }) => {
-    setWishlist(prev => 
-      prev.some(item => item.id === product.id) 
-        ? prev.filter(item => item.id !== product.id)
-        : [...prev, product]
+  const updateQuantity = (id: string, delta: number) => {
+    setCart((prev) =>
+      prev
+        .map((item) => {
+          if (item.id === id) {
+            const nextQty = item.quantity + delta;
+            return nextQty > 0 ? { ...item, quantity: nextQty } : null;
+          }
+          return item;
+        })
+        .filter(Boolean) as CartItem[]
     );
   };
 
-  const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files[0]) {
-      setNewReview({ ...newReview, photo: URL.createObjectURL(e.target.files[0]) });
-    }
-  };
-
-  const submitReview = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newReview.name || !newReview.text) return;
-    setReviews([
-      ...reviews,
-      {
-        id: Date.now(),
-        name: newReview.name,
-        rating: newReview.rating,
-        text: newReview.text,
-        photo: newReview.photo,
-        date: new Date().toISOString().split('T')[0]
+  const toggleWishlist = (productId: string) => {
+    setWishlist((prev) => {
+      if (prev.includes(productId)) {
+        showToast('تمت الإزالة من المفضلة');
+        return prev.filter((id) => id !== productId);
+      } else {
+        showToast('تمت الإضافة للمفضلة');
+        return [...prev, productId];
       }
-    ]);
-    setNewReview({ name: '', rating: 5, text: '', photo: null });
+    });
   };
 
-  const filteredProducts = products.filter(p => p.name.includes(searchQuery));
+  const handleCheckout = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!formData.name || !formData.phone || !formData.address) {
+      showToast('يرجى تعبئة جميع الحقول المطلوبة');
+      return;
+    }
+    showToast('تم استلام طلبك بنجاح! سيتم التواصل معك.');
+    setCart([]);
+    setIsCartOpen(false);
+    setStep('cart');
+  };
+
+  const filteredProducts = useMemo(() => {
+    return PRODUCTS.filter((product) => {
+      const matchesSearch = product.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                            product.description.toLowerCase().includes(searchQuery.toLowerCase());
+      const matchesCategory = selectedCategory === 'all' || product.category === selectedCategory;
+      return matchesSearch && matchesCategory;
+    });
+  }, [searchQuery, selectedCategory]);
+
+  const cartTotal = cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
+
+  if (!isMounted) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-stone-900 text-stone-100">
+        <div className="flex flex-col items-center gap-4">
+          <Sparkles className="w-8 h-8 text-amber-500 animate-spin" />
+          <p className="text-lg animate-pulse">جاري تحميل المتجر...</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <div className="font-sans min-h-screen text-gray-800" style={{ backgroundColor: '#FDFBF7', backgroundImage: 'radial-gradient(at 0% 0%, #FCE8E6 0px, transparent 50%), radial-gradient(at 100% 100%, #FDF0ED 0px, transparent 50%)' }}>
-      {/* Navigation */}
-      <nav className="bg-white/70 backdrop-blur-md shadow-sm sticky top-0 z-50 border-b border-rose-100/60">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-          <h1 className="text-xl font-bold text-rose-950 cursor-pointer" onClick={() => setActiveSection('products')}>
-            الملك لمستحضرات التجميل
-          </h1>
+    <div className="min-h-screen bg-stone-950 text-stone-100 font-sans" dir="rtl">
+      {/* Toast Notification */}
+      {notification && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-stone-100 text-stone-900 px-6 py-4 rounded-xl shadow-2xl font-bold flex items-center gap-2 border border-stone-800 animate-in fade-in slide-in-from-bottom-5">
+          <Check className="w-5 h-5 text-emerald-600" />
+          <span>{notification}</span>
+        </div>
+      )}
+
+      {/* Header */}
+      <header className="sticky top-0 z-40 bg-stone-950/80 backdrop-blur-md border-b border-stone-800">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-4">
           
-          <div className="flex items-center space-x-6 text-sm font-medium">
-            <button onClick={() => setActiveSection('products')} className="text-rose-900 hover:text-rose-600 transition">المنتجات</button>
-            <button onClick={() => setActiveSection('about')} className="text-rose-900 hover:text-rose-600 transition">عن الملك</button>
-            <button onClick={() => setActiveSection('faq')} className="text-rose-900 hover:text-rose-600 transition">الأسئلة الشائعة</button>
-            <button onClick={() => setActiveSection('reviews')} className="text-rose-900 hover:text-rose-600 transition">التقييمات</button>
-            
-            <button onClick={() => setActiveSection('wishlist')} className="relative p-2 text-rose-900 hover:text-rose-600">
-              <Heart className={wishlist.length > 0 ? "fill-rose-500 text-rose-500" : ""} />
-              {wishlist.length > 0 && <span className="absolute top-0 right-0 bg-rose-500 text-white rounded-full text-xs w-4 h-4 flex items-center justify-center">{wishlist.length}</span>}
+          {/* Brand */}
+          <div className="flex items-center gap-2">
+            <span className="text-xl sm:text-2xl font-bold tracking-wider text-transparent bg-clip-text bg-gradient-to-r from-amber-200 to-amber-500">
+              كينج كوزمتكس
+            </span>
+          </div>
+
+          {/* Search Bar */}
+          <div className="flex-1 max-w-md hidden sm:block relative">
+            <Search className="w-5 h-5 text-stone-500 absolute right-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              placeholder="ابحث عن منتجاتك المفضلة..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full bg-stone-900 border border-stone-800 rounded-xl py-2 pl-4 pr-10 text-sm focus:outline-none focus:border-amber-500/50 transition-colors"
+            />
+          </div>
+
+          {/* Actions */}
+          <div className="flex items-center gap-3">
+            <button
+              onClick={() => showToast(`لديك ${wishlist.length} منتجات في المفضلة`)}
+              className="relative p-2.5 rounded-xl border border-stone-800 hover:bg-stone-900 transition-colors"
+              title="المفضلة"
+            >
+              <Heart className={`w-5 h-5 ${wishlist.length > 0 ? 'text-amber-500 fill-amber-500' : 'text-stone-400'}`} />
+              {wishlist.length > 0 && (
+                <span className="absolute -top-1 -right-1 bg-amber-500 text-stone-950 text-xs font-bold w-5 h-5 rounded-full flex items-center justify-center">
+                  {wishlist.length}
+                </span>
+              )}
             </button>
 
-            <button onClick={() => setActiveSection('cart')} className="relative p-2 text-rose-900 hover:text-rose-600">
-              <ShoppingBag />
-              {cart.reduce((sum, item) => sum + item.quantity, 0) > 0 && (
-                <span className="absolute top-0 right-0 bg-rose-950 text-white rounded-full text-xs w-4 h-4 flex items-center justify-center">
-                  {cart.reduce((sum, item) => sum + item.quantity, 0)}
+            <button
+              onClick={() => setIsCartOpen(true)}
+              className="relative flex items-center gap-2 bg-stone-100 text-stone-950 px-4 py-2.5 rounded-xl font-semibold hover:bg-amber-400 transition-colors"
+            >
+              <ShoppingBag className="w-5 h-5" />
+              <span>السلة</span>
+              {cart.reduce((n, i) => n + i.quantity, 0) > 0 && (
+                <span className="bg-stone-950 text-stone-100 text-xs font-bold w-5 h-5 rounded-full flex items-center justify-center">
+                  {cart.reduce((n, i) => n + i.quantity, 0)}
                 </span>
               )}
             </button>
           </div>
         </div>
-      </nav>
+
+        {/* Mobile Search Bar */}
+        <div className="px-4 pb-3 sm:hidden">
+          <div className="relative">
+            <Search className="w-5 h-5 text-stone-500 absolute right-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              placeholder="ابحث عن منتجاتك المفضلة..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full bg-stone-900 border border-stone-800 rounded-xl py-2 pl-4 pr-10 text-sm focus:outline-none focus:border-amber-500/50"
+            />
+          </div>
+        </div>
+      </header>
 
       {/* Main Content */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         
-        {/* Soft Hero Section */}
-        {activeSection === 'products' && (
-          <div className="mb-10 rounded-3xl overflow-hidden shadow-lg relative bg-gradient-to-l from-rose-200/80 via-rose-100/60 to-amber-50/50 border border-white/80">
-            <div className="grid grid-cols-1 md:grid-cols-2 items-center">
-              <div className="p-8 md:p-12 space-y-4">
-                <span className="text-sm font-semibold tracking-wider uppercase text-rose-700 bg-white/60 px-3 py-1 rounded-full w-fit">جمال طبيعي</span>
-                <h2 className="text-4xl font-bold text-rose-950 leading-tight">سحر العناية الفائقة ببشرتك</h2>
-                <p className="text-rose-800/80 leading-relaxed">اكتشفي مجموعتنا الملكية المصممة بعناية فائقة لتغذية وإشراق بشرتك يومياً وإبراز جمالك الطبيعي.</p>
-              </div>
-              <div className="h-64 md:h-96 relative">
-                <img 
-                  src="https://images.unsplash.com/photo-1598440947619-2c35fc9aa908?auto=format&fit=crop&w=800&q=80" 
-                  alt="امرأة تعتني ببشرتها" 
-                  className="w-full h-full object-cover"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/20 via-transparent to-transparent md:bg-gradient-to-r md:from-transparent md:to-white/10"></div>
-              </div>
+        {/* Banner Section */}
+        <section className="relative rounded-3xl overflow-hidden bg-gradient-to-r from-stone-900 via-stone-800 to-stone-900 border border-stone-800 p-6 sm:p-12 mb-12">
+          <div className="relative z-10 max-w-xl">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-500 text-sm font-semibold mb-4">
+              <Sparkles className="w-4 h-4" />
+              <span>مجموعة الشتاء الفاخرة</span>
             </div>
-          </div>
-        )}
-
-        {/* Products Section */}
-        {activeSection === 'products' && (
-          <div>
-            <div className="mb-8">
-              <div className="relative max-w-md mx-auto">
-                <Search className="absolute right-3 top-3 text-rose-400" />
-                <input 
-                  type="text" 
-                  placeholder="ابحث عن منتجك المفضل..." 
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full pl-4 pr-10 py-3 rounded-2xl bg-white/80 border border-rose-200/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-rose-300 shadow-sm text-sm"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-              {filteredProducts.map(product => (
-                <div key={product.id} className="bg-white/70 backdrop-blur-sm rounded-2xl p-4 shadow-sm border border-rose-100/80 flex flex-col justify-between hover:shadow-md transition">
-                  <div>
-                    <img src={product.image} alt={product.name} className="w-full h-48 object-cover rounded-xl mb-4" />
-                    <h3 className="font-bold text-lg text-rose-950">{product.name}</h3>
-                    <p className="text-rose-600/70 text-sm mb-2 font-medium">{product.category}</p>
-                    <p className="text-xl font-bold text-rose-900 mb-4">{product.price} ر.س</p>
-                  </div>
-                  <div className="flex gap-2">
-                    <button 
-                      onClick={() => addToCart(product)} 
-                      className="flex-1 bg-rose-950 text-white py-2 rounded-xl text-sm font-medium hover:bg-rose-900 transition"
-                    >
-                      إضافة للسلة
-                    </button>
-                    <button 
-                      onClick={() => toggleWishlist(product)} 
-                      className={`p-2 rounded-xl border ${wishlist.some(item => item.id === product.id) ? 'bg-rose-100 border-rose-300 text-rose-500' : 'border-rose-200 bg-white/50 text-rose-700'}`}
-                    >
-                      <Heart className={wishlist.some(item => item.id === product.id) ? "fill-rose-500" : ""} />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Wishlist Section */}
-        {activeSection === 'wishlist' && (
-          <div className="bg-white/80 backdrop-blur-sm rounded-2xl p-6 shadow-sm border border-rose-100">
-            <h2 className="text-2xl font-bold mb-4 text-rose-950">قائمة الأمنيات</h2>
-            {wishlist.length === 0 ? <p className="text-rose-500/80">القائمة فارغة.</p> : (
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
-                {wishlist.map(product => (
-                  <div key={product.id} className="border border-rose-100 bg-white/50 p-4 rounded-xl flex items-center gap-4">
-                    <img src={product.image} alt={product.name} className="w-16 h-16 object-cover rounded-lg" />
-                    <div>
-                      <h4 className="font-bold text-rose-950">{product.name}</h4>
-                      <p className="text-sm text-rose-600">{product.price} ر.س</p>
-                      <button onClick={() => addToCart(product)} className="mt-1 text-xs text-rose-700 font-bold hover:underline">نقل للسلة</button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Cart Section */}
-        {activeSection === 'cart' && (
-          <div className="bg-white/80 backdrop-blur-sm rounded-2xl p-6 shadow-sm border border-rose-100">
-            <h2 className="text-2xl font-bold mb-4 text-rose-950">سلة التسوق</h2>
-            {cart.length === 0 ? <p className="text-rose-500/80">السلة فارغة.</p> : (
-              <div>
-                {cart.map(item => (
-                  <div key={item.id} className="flex justify-between items-center py-4 border-b border-rose-100">
-                    <div>
-                      <h4 className="font-bold text-rose-950">{item.name}</h4>
-                      <p className="text-sm text-rose-600">{item.price} ر.س × {item.quantity}</p>
-                    </div>
-                    <button onClick={() => removeFromCart(item.id)} className="text-rose-600 hover:text-rose-900 font-medium">إزالة</button>
-                  </div>
-                )}
-                <div className="mt-6 flex justify-between items-center text-xl font-bold text-rose-950 pt-4 border-t border-rose-100">
-                  <span>الإجمالي:</span>
-                  <span>{cart.reduce((sum, item) => sum + item.price * item.quantity, 0)} ر.س</span>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Reviews Section */}
-        {activeSection === 'reviews' && (
-          <div className="space-y-8">
-            <div className="bg-white/80 backdrop-blur-sm rounded-2xl p-6 shadow-sm border border-rose-100">
-              <h2 className="text-2xl font-bold mb-4 text-rose-950">أضف تقييمك</h2>
-              <form onSubmit={submitReview} className="space-y-4">
-                <input 
-                  type="text" 
-                  placeholder="اسمك" 
-                  value={newReview.name}
-                  onChange={(e) => setNewReview({ ...newReview, name: e.target.value })}
-                  className="w-full p-3 rounded-xl bg-white border border-rose-200 focus:ring-1 focus:ring-rose-400 focus:outline-none"
-                  required
-                />
-                <textarea 
-                  placeholder="رأيك في المنتج..." 
-                  value={newReview.text}
-                  onChange={(e) => setNewReview({ ...newReview, text: e.target.value })}
-                  className="w-full p-3 rounded-xl bg-white border border-rose-200 focus:ring-1 focus:ring-rose-400 focus:outline-none"
-                  required
-                />
-                <div>
-                  <label className="flex items-center gap-2 cursor-pointer text-rose-700 font-medium bg-rose-50 w-fit px-4 py-2 rounded-xl border border-rose-200">
-                    <Camera /> إرفاق صورة للمنتج
-                    <input type="file" accept="image/*" onChange={handlePhotoUpload} className="hidden" />
-                  </label>
-                  {newReview.photo && <img src={newReview.photo} alt="Preview" className="w-20 h-20 object-cover mt-2 rounded-lg border border-rose-200" />}
-                </div>
-                <button type="submit" className="bg-rose-950 text-white px-6 py-2.5 rounded-xl font-medium hover:bg-rose-900 transition">نشر التقييم</button>
-              </form>
-            </div>
-
-            <div className="bg-white/80 backdrop-blur-sm rounded-2xl p-6 shadow-sm border border-rose-100">
-              <h2 className="text-2xl font-bold mb-6 text-rose-950">آراء العملاء</h2>
-              <div className="space-y-6">
-                {reviews.map(rev => (
-                  <div key={rev.id} className="border-b border-rose-100 pb-6 last:border-0 last:pb-0">
-                    <div className="flex items-center gap-1 text-amber-500 mb-2">
-                      {[...Array(rev.rating)].map((_, i) => <Star key={i} className="fill-amber-500 w-4 h-4" />)}
-                    </div>
-                    <p className="text-rose-900 mb-2 leading-relaxed">{rev.text}</p>
-                    {rev.photo && <img src={rev.photo} alt="Review" className="w-32 h-32 object-cover rounded-lg mb-2 border border-rose-100" />}
-                    <p className="text-sm font-semibold text-rose-950">{rev.name}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* About Us Section */}
-        {activeSection === 'about' && (
-          <div className="bg-white/80 backdrop-blur-sm rounded-2xl p-8 shadow-sm border border-rose-100 text-center space-y-4">
-            <h2 className="text-3xl font-bold text-rose-950">عن الملك لمستحضرات التجميل</h2>
-            <p className="max-w-2xl mx-auto leading-relaxed text-rose-800/80">
-              نحن نقدم أفضل منتجات التجميل والعناية بالبشرة بجودة عالية ومعايير عالمية، لتعزيز جمالك وثقتك يومياً. نلتزم باختيار المكونات الأفضل لعملائنا.
+            <h1 className="text-3xl sm:text-5xl font-bold text-stone-100 leading-tight mb-4">
+              تألقي بجمال ملكي لا يقاوم
+            </h1>
+            <p className="text-stone-400 text-base sm:text-lg mb-6">
+              اكتشفي تشكيلتنا الحصرية من مستحضرات العناية بالبشرة والمكياج والعطور المصنوعة بأعلى جودة.
             </p>
           </div>
-        )}
+        </section>
 
-        {/* FAQ Section */}
-        {activeSection === 'faq' && (
-          <div className="bg-white/80 backdrop-blur-sm rounded-2xl p-8 shadow-sm border border-rose-100 space-y-4">
-            <h2 className="text-2xl font-bold mb-6 text-rose-950">الأسئلة الشائعة</h2>
-            {[
-              { q: 'ما هي مدة التوصيل؟', a: 'يستغرق التوصيل عادةً من 3 إلى 5 أيام عمل.' },
-              { q: 'هل يمكن استرجاع المنتجات؟', a: 'نعم، يمكن الاسترجاع خلال 7 أيام من الاستلام.' }
-            ].map((faq, index) => (
-              <div key={index} className="border border-rose-100 rounded-xl p-4 bg-white/50">
-                <button onClick={() => setFaqOpen(faqOpen === index ? null : index)} className="w-full flex justify-between items-center font-bold text-right text-rose-950">
-                  <span>{faq.q}</span>
-                  <ChevronDown className="text-rose-600" />
+        {/* Filter Section */}
+        <div className="flex items-center gap-2 overflow-x-auto pb-4 mb-8 no-scrollbar">
+          {CATEGORIES.map((cat) => (
+            <button
+              key={cat.id}
+              onClick={() => setSelectedCategory(cat.id)}
+              className={`px-5 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap transition-all ${
+                selectedCategory === cat.id
+                  ? 'bg-amber-500 text-stone-950'
+                  : 'bg-stone-900 text-stone-400 border border-stone-800 hover:bg-stone-800'
+              }`}
+            >
+              {cat.label}
+            </button>
+          ))}
+        </div>
+
+        {/* Products Grid */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+          {filteredProducts.map((product) => (
+            <div
+              key={product.id}
+              className="bg-stone-900/50 border border-stone-800 rounded-2xl overflow-hidden flex flex-col hover:border-stone-700 transition-all group"
+            >
+              {/* Image Container */}
+              <div
+                className="relative aspect-square overflow-hidden cursor-pointer"
+                onClick={() => setSelectedProduct(product)}
+              >
+                <img
+                  src={product.image}
+                  alt={product.name}
+                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                />
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    toggleWishlist(product.id);
+                  }}
+                  className="absolute top-3 left-3 p-2 rounded-full bg-stone-950/80 backdrop-blur-md border border-stone-800 hover:scale-110 transition-transform"
+                >
+                  <Heart
+                    className={`w-4 h-4 ${
+                      wishlist.includes(product.id)
+                        ? 'text-amber-500 fill-amber-500'
+                        : 'text-stone-300'
+                    }`}
+                  />
                 </button>
-                {faqOpen === index && <p className="text-rose-700 mt-2">{faq.a}</p>}
               </div>
-            ))}
+
+              {/* Content */}
+              <div className="p-5 flex-1 flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-stone-500">
+                      {product.category}
+                    </span>
+                    <div className="flex items-center gap-1 text-xs text-amber-500 font-bold">
+                      <Star className="w-3.5 h-3.5 fill-amber-500" />
+                      <span>{product.rating}</span>
+                    </div>
+                  </div>
+
+                  <h3
+                    className="text-lg font-bold text-stone-100 mb-2 cursor-pointer hover:text-amber-400 transition-colors"
+                    onClick={() => setSelectedProduct(product)}
+                  >
+                    {product.name}
+                  </h3>
+
+                  <p className="text-stone-400 text-sm line-clamp-2 mb-4">
+                    {product.description}
+                  </p>
+                </div>
+
+                <div className="flex items-center justify-between pt-4 border-t border-stone-800/80">
+                  <span className="text-xl font-bold text-stone-100">
+                    {product.price} ر.س
+                  </span>
+
+                  <button
+                    onClick={() => addToCart(product)}
+                    className="flex items-center gap-2 bg-stone-100 hover:bg-amber-400 text-stone-950 font-semibold px-4 py-2.5 rounded-xl transition-colors"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>إضافة</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {filteredProducts.length === 0 && (
+          <div className="text-center py-16 text-stone-500">
+            <p className="text-lg">لا توجد منتجات مطابقة لبحثك.</p>
           </div>
         )}
-
       </main>
 
-      {/* WhatsApp Floating Button */}
-      <a 
-        href="https://wa.me/yournumber" 
-        target="_blank" 
-        rel="noopener noreferrer"
-        className="fixed bottom-6 left-6 bg-emerald-600 text-white p-4 rounded-full shadow-lg hover:bg-emerald-700 transition flex items-center justify-center"
-      >
-        <MessageCircle className="w-6 h-6" />
-      </a>
+      {/* Cart & Checkout Drawer */}
+      {isCartOpen && (
+        <div className="fixed inset-0 z-50 overflow-hidden">
+          <div
+            className="fixed inset-0 bg-stone-950/60 backdrop-blur-sm transition-opacity"
+            onClick={() => setIsCartOpen(false)}
+          />
+          
+          <div className="fixed inset-y-0 left-0 max-w-full flex pr-10">
+            <div className="w-screen max-w-md bg-stone-900 border-l border-stone-800 flex flex-col justify-between">
+              
+              {/* Header */}
+              <div className="p-6 border-b border-stone-800 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <ShoppingBag className="w-5 h-5 text-amber-500" />
+                  <h2 className="text-xl font-bold text-stone-100">
+                    {step === 'cart' && 'سلة التسوق'}
+                    {step === 'shipping' && 'معلومات التوصيل'}
+                    {step === 'payment' && 'ملخص الطلب والدفع'}
+                  </h2>
+                </div>
+                
+                <button
+                  onClick={() => setIsCartOpen(false)}
+                  className="p-2 rounded-lg text-stone-400 hover:text-stone-100 hover:bg-stone-800 transition-colors"
+                >
+                  <X className="w-6 h-6" />
+                </button>
+              </div>
+
+              {/* Body */}
+              <div className="flex-1 overflow-y-auto p-6">
+                
+                {/* Cart Step */}
+                {step === 'cart' && (
+                  cart.length === 0 ? (
+                    <div className="text-center py-16 text-stone-500">
+                      <p>سلتك فارغة حالياً.</p>
+                    </div>
+                  ) : (
+                    <div className="space-y-4">
+                      {cart.map((item) => (
+                        <div
+                          key={item.id}
+                          className="flex gap-4 bg-stone-950/50 p-4 rounded-xl border border-stone-800"
+                        >
+                          <img
+                            src={item.image}
+                            alt={item.name}
+                            className="w-16 h-16 object-cover rounded-lg"
+                          />
+                          <div className="flex-1 flex flex-col justify-between">
+                            <h4 className="font-bold text-stone-100">{item.name}</h4>
+                            <span className="text-sm font-semibold text-amber-500">
+                              {item.price * item.quantity} ر.س
+                            </span>
+
+                            <div className="flex items-center justify-between mt-2">
+                              {/* Quantity Controls */}
+                              <div className="flex items-center gap-2 bg-stone-900 border border-stone-800 rounded-lg p-1">
+                                <button
+                                  onClick={() => updateQuantity(item.id, -1)}
+                                  className="p-1 text-stone-400 hover:text-stone-100"
+                                >
+                                  <Minus className="w-3.5 h-3.5" />
+                                </button>
+                                <span className="px-2 text-sm font-semibold">{item.quantity}</span>
+                                <button
+                                  onClick={() => updateQuantity(item.id, 1)}
+                                  className="p-1 text-stone-400 hover:text-stone-100"
+                                >
+                                  <Plus className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+
+                              <button
+                                onClick={() => removeFromCart(item.id)}
+                                className="text-red-500 hover:text-red-400"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )
+                )}
+
+                {/* Shipping Step */}
+                {step === 'shipping' && (
+                  <form id="checkout-form" onSubmit={handleCheckout} className="space-y-4">
+                    <div>
+                      <label className="block text-sm font-medium text-stone-400 mb-2">الاسم الكامل</label>
+                      <input
+                        type="text"
+                        required
+                        value={formData.name}
+                        onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                        className="w-full bg-stone-950 border border-stone-800 rounded-xl p-3 text-sm focus:outline-none focus:border-amber-500"
+                        placeholder="أدخل اسمك الكريم"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-stone-400 mb-2">رقم الهاتف</label>
+                      <input
+                        type="tel"
+                        required
+                        value={formData.phone}
+                        onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                        className="w-full bg-stone-950 border border-stone-800 rounded-xl p-3 text-sm focus:outline-none focus:border-amber-500"
+                        placeholder="05xxxxxxxx"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-stone-400 mb-2">المدينة</label>
+                      <input
+                        type="text"
+                        required
+                        value={formData.city}
+                        onChange={(e) => setFormData({ ...formData, city: e.target.value })}
+                        className="w-full bg-stone-950 border border-stone-800 rounded-xl p-3 text-sm focus:outline-none focus:border-amber-500"
+                        placeholder="الرياض / جدة / الدمام"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-stone-400 mb-2">العنوان التفصيلي</label>
+                      <textarea
+                        required
+                        value={formData.address}
+                        onChange={(e) => setFormData({ ...formData, address: e.target.value })}
+                        className="w-full bg-stone-950 border border-stone-800 rounded-xl p-3 text-sm focus:outline-none focus:border-amber-500"
+                        rows={3}
+                        placeholder="الحي، الشارع، رقم المبنى"
+                      />
+                    </div>
+                  </form>
+                )}
+
+                {/* Payment Step */}
+                {step === 'payment' && (
+                  <div className="space-y-6">
+                    <div className="p-4 rounded-xl bg-stone-950 border border-stone-800">
+                      <h4 className="text-sm font-bold text-stone-100 mb-3">تفاصيل الطلب</h4>
+                      <div className="space-y-2 text-sm text-stone-400">
+                        <div className="flex justify-between">
+                          <span>المنتجات:</span>
+                          <span className="font-semibold text-stone-200">{cartTotal} ر.س</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span>التوصيل:</span>
+                          <span className="font-semibold text-emerald-500">مجاني</span>
+                        </div>
+                        <div className="border-t border-stone-800 pt-2 flex justify-between text-base font-bold text-stone-100">
+                          <span>الإجمالي:</span>
+                          <span className="text-amber-500">{cartTotal} ر.س</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="p-4 rounded-xl bg-stone-950 border border-stone-800">
+                      <h4 className="text-sm font-bold text-stone-100 mb-3">طريقة الدفع</h4>
+                      <div className="flex items-center gap-3 p-3 rounded-lg bg-stone-900 border border-stone-800 text-sm">
+                        <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
+                        <span>الدفع عند الاستلام</span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+              </div>
+
+              {/* Footer */}
+              <div className="p-6 border-t border-stone-800 bg-stone-950/50">
+                {step === 'cart' && (
+                  <div className="space-y-4">
+                    <div className="flex justify-between text-lg font-bold">
+                      <span className="text-stone-400">الإجمالي:</span>
+                      <span className="text-amber-500">{cartTotal} ر.س</span>
+                    </div>
+
+                    <button
+                      disabled={cart.length === 0}
+                      onClick={() => setStep('shipping')}
+                      className="w-full py-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                    >
+                      <span>إتمام الطلب</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                  </div>
+                )}
+
+                {step === 'shipping' && (
+                  <div className="flex gap-3">
+                    <button
+                      onClick={() => setStep('cart')}
+                      className="flex-1 py-3 rounded-xl border border-stone-800 text-stone-400 hover:text-stone-100 font-semibold transition-colors"
+                    >
+                      السابق
+                    </button>
+                    <button
+                      type="submit"
+                      form="checkout-form"
+                      className="flex-1 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold transition-colors"
+                    >
+                      التالي
+                    </button>
+                  </div>
+                )}
+
+                {step === 'payment' && (
+                  <div className="flex gap-3">
+                    <button
+                      onClick={() => setStep('shipping')}
+                      className="flex-1 py-3 rounded-xl border border-stone-800 text-stone-400 hover:text-stone-100 font-semibold transition-colors"
+                    >
+                      السابق
+                    </button>
+                    <button
+                      type="submit"
+                      form="checkout-form"
+                      className="flex-1 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold transition-colors"
+                    >
+                      تأكيد ودفع الطلب
+                    </button>
+                  </div>
+                )}
+              </div>
+
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Product Quick View Modal */}
+      {selectedProduct && (
+        <div className="fixed inset-0 z-50 overflow-hidden flex items-center justify-center p-4">
+          <div
+            className="fixed inset-0 bg-stone-950/80 backdrop-blur-sm"
+            onClick={() => setSelectedProduct(null)}
+          />
+
+          <div className="relative z-10 w-full max-w-2xl bg-stone-900 border border-stone-800 rounded-3xl overflow-hidden shadow-2xl flex flex-col sm:flex-row">
+            <img
+              src={selectedProduct.image}
+              alt={selectedProduct.name}
+              className="w-full sm:w-1/2 h-64 sm:h-auto object-cover"
+            />
+
+            <div className="p-6 flex-1 flex flex-col justify-between">
+              <div>
+                <button
+                  onClick={() => setSelectedProduct(null)}
+                  className="self-end p-1.5 text-stone-400 hover:text-stone-100"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+
+                <h3 className="text-2xl font-bold text-stone-100 mb-2">{selectedProduct.name}</h3>
+                <div className="text-2xl font-bold text-amber-500 mb-4">{selectedProduct.price} ر.س</div>
+                <p className="text-stone-400 text-sm leading-relaxed mb-6">{selectedProduct.description}</p>
+              </div>
+
+              <button
+                onClick={() => {
+                  addToCart(selectedProduct);
+                  setSelectedProduct(null);
+                }}
+                className="w-full py-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold transition-colors flex items-center justify-center gap-2"
+              >
+                <ShoppingBag className="w-5 h-5" />
+                <span>إضافة إلى السلة</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
-  ;
+  );
+}
