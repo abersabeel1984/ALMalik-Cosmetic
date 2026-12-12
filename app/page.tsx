@@ -303,4 +303,3 @@ interface Product {
       </a>
     </div>
   ;
-}
